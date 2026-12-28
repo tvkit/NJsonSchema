@@ -53,7 +53,8 @@ public sealed class LiquidParser : FluidParser
         }
         else if (tabCount > 0)
         {
-            ConversionUtilities.Tab(output, tabCount, writer);
+            var indentSize = settings.IndentSize > 0 ? settings.IndentSize : 4;
+            ConversionUtilities.Tab(output, tabCount, writer, indentSize);
         }
         else
         {

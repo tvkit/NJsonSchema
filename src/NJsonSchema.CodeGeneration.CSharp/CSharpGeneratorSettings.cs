@@ -190,5 +190,8 @@ namespace NJsonSchema.CodeGeneration.CSharp
         
         /// <summary>Gets a value indicating whether the constructor parameters should be sorted alphabetically (default: true).</summary>
         public bool SortConstructorParameters { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether generated classes and records use the partial modifier (default: true).</summary>
+        public bool GeneratePartialClasses { get; set; } = true;
     }
 }

@@ -61,5 +61,8 @@ namespace NJsonSchema.CodeGeneration
         /// Determines if the generator will attempt to use the schema title - default true
         /// </summary>
         public bool UseSchemaTitle { get; set; } = true;
+
+        /// <summary>Gets or sets the number of spaces per indent level (default: 4).</summary>
+        public int IndentSize { get; set; } = 4;
     }
 }

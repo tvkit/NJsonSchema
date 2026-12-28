@@ -137,7 +137,7 @@ namespace NJsonSchema.CodeGeneration
 
         private sealed partial class LiquidTemplate : ITemplate
         {
-            private readonly record struct TemplateKey(string Language, string Template, string TemplateDirectory);
+            private readonly record struct TemplateKey(string Language, string Template, string TemplateDirectory, int IndentSize);
 
             private static readonly ConcurrentDictionary<TemplateKey, IFluidTemplate> Templates = new();
 
@@ -196,15 +196,16 @@ namespace NJsonSchema.CodeGeneration
                 try
                 {
                     var templateDirectory = _settings.TemplateDirectory ?? string.Empty;
+                    var indentSize = GetIndentSize(_settings);
                     // use language, template name and template directory as key for faster lookup than using the content
                     // template directory as part of key is requred for processing multiple files since files may use different TemplateDirectory for same language
-                    var key = new TemplateKey(_language, _template, templateDirectory);
+                    var key = new TemplateKey(_language, _template, templateDirectory, indentSize);
                     var template = Templates.GetOrAdd(key, _ =>
                     {
                         // our matching expects unix new lines
                         var templateContent = _templateContentLoader(_language, _template, templateDirectory);
                         var data = templateContent.Replace("\r", "");
-                        data = "\n" + data;
+                        data = "\n" + RewriteTemplateIndent(data, indentSize);
 
                         // tab count parameters to template based on surrounding code, how many spaces before the template tag
                         data = _tabCountRegex.Replace(data,
@@ -219,7 +220,7 @@ namespace NJsonSchema.CodeGeneration
                                 if (whitespace.Length > 0 && whitespace[0] == '\n')
                                 {
                                     // we can checks how many spaces
-                                    var tabCount = whitespace.TrimStart('\n').Length / 4;
+                                    var tabCount = whitespace.TrimStart('\n').Length / indentSize;
                                     rewritten += tabCount + " ";
                                 }
 
@@ -229,10 +230,10 @@ namespace NJsonSchema.CodeGeneration
                             });
 
                         data = _csharpDocsRegex.Replace(data, m =>
-                            m.Groups[1].Value + m.Groups[3].Value + " | csharpdocs: " + m.Groups[1].Value.Length / 4 + " }}");
+                            m.Groups[1].Value + m.Groups[3].Value + " | csharpdocs: " + CountIndentTabs(m.Groups[1].Value, indentSize) + " }}");
 
                         data = _tabRegex.Replace(data, m =>
-                            m.Groups[1].Value + m.Groups[3].Value + " | tab: " + m.Groups[1].Value.Length / 4 + " }}");
+                            m.Groups[1].Value + m.Groups[3].Value + " | tab: " + CountIndentTabs(m.Groups[1].Value, indentSize) + " }}");
 
                         return _parser.Parse(data);
                     });
@@ -296,6 +297,61 @@ namespace NJsonSchema.CodeGeneration
             [GeneratedRegex(EmptyTemplateCleanupRegexString, RegexOptions.Compiled | RegexOptions.Multiline)]
             private static partial Regex EmptyTemplateCleanupRegex();
 #endif
+
+            private static int GetIndentSize(CodeGeneratorSettingsBase settings)
+            {
+                return settings.IndentSize > 0 ? settings.IndentSize : 4;
+            }
+
+            private static int CountIndentTabs(string prefix, int indentSize)
+            {
+                var spaces = prefix.StartsWith('\n') ? prefix.Length - 1 : prefix.Length;
+                return spaces / indentSize;
+            }
+
+            private static string RewriteTemplateIndent(string data, int indentSize)
+            {
+                if (indentSize == 4)
+                {
+                    return data;
+                }
+
+                var builder = new System.Text.StringBuilder(data.Length);
+                var index = 0;
+                while (index < data.Length)
+                {
+                    var lineStart = index;
+                    var spaces = 0;
+                    while (index < data.Length && data[index] == ' ')
+                    {
+                        spaces++;
+                        index++;
+                    }
+
+                    if (spaces > 0 && spaces % 4 == 0)
+                    {
+                        builder.Append(' ', (spaces / 4) * indentSize);
+                    }
+                    else if (spaces > 0)
+                    {
+                        builder.Append(data, lineStart, spaces);
+                    }
+
+                    while (index < data.Length && data[index] != '\n')
+                    {
+                        builder.Append(data[index]);
+                        index++;
+                    }
+
+                    if (index < data.Length && data[index] == '\n')
+                    {
+                        builder.Append('\n');
+                        index++;
+                    }
+                }
+
+                return builder.ToString();
+            }
         }
 
         private static class LiquidFilters
@@ -303,15 +359,27 @@ namespace NJsonSchema.CodeGeneration
             public static ValueTask<FluidValue> Csharpdocs(FluidValue input, FilterArguments arguments, TemplateContext context)
             {
                 var tabCount = (int)arguments.At(0).ToNumberValue();
-                var converted = ConversionUtilities.ConvertCSharpDocs(input.ToStringValue(), tabCount);
+                var converted = ConversionUtilities.ConvertCSharpDocs(input.ToStringValue(), tabCount, GetIndentSize(context));
                 return new ValueTask<FluidValue>(new StringValue(converted));
             }
 
             public static ValueTask<FluidValue> Tab(FluidValue input, FilterArguments arguments, TemplateContext context)
             {
                 var tabCount = (int)arguments.At(0).ToNumberValue();
-                var converted = ConversionUtilities.Tab(input.ToStringValue(), tabCount);
+                var converted = ConversionUtilities.Tab(input.ToStringValue(), tabCount, GetIndentSize(context));
                 return new ValueTask<FluidValue>(new StringValue(converted));
+            }
+
+            private static int GetIndentSize(TemplateContext context)
+            {
+                if (context.AmbientValues.TryGetValue(LiquidParser.SettingsKey, out var value) &&
+                    value is CodeGeneratorSettingsBase settings &&
+                    settings.IndentSize > 0)
+                {
+                    return settings.IndentSize;
+                }
+
+                return 4;
             }
 
             public static ValueTask<FluidValue> Lowercamelcase(FluidValue input, FilterArguments arguments, TemplateContext context)

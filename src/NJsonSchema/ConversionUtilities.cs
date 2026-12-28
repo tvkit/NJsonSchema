@@ -268,12 +268,22 @@ namespace NJsonSchema
         /// <returns>The output.</returns>
         public static string Tab(string input, int tabCount)
         {
+            return Tab(input, tabCount, 4);
+        }
+
+        /// <summary>Add tabs to the given string.</summary>
+        /// <param name="input">The input.</param>
+        /// <param name="tabCount">The tab count.</param>
+        /// <param name="indentSize">The number of spaces per indent level.</param>
+        /// <returns>The output.</returns>
+        public static string Tab(string input, int tabCount, int indentSize)
+        {
             if (input is null)
             {
                 return "";
             }
 
-            var tabString = CreateTabString(tabCount);
+            var tabString = CreateTabString(tabCount, indentSize);
             if (tabString.Length == 0)
             {
                 return input;
@@ -320,7 +330,17 @@ namespace NJsonSchema
         /// <returns>The output.</returns>
         public static void Tab(string input, int tabCount, TextWriter writer)
         {
-            var tabString = CreateTabString(tabCount);
+            Tab(input, tabCount, writer, 4);
+        }
+
+        /// <summary>Add tabs to the given string.</summary>
+        /// <param name="input">The input.</param>
+        /// <param name="tabCount">The tab count.</param>
+        /// <param name="writer">Stream to write transformed content into.</param>
+        /// <param name="indentSize">The number of spaces per indent level.</param>
+        public static void Tab(string input, int tabCount, TextWriter writer, int indentSize)
+        {
+            var tabString = CreateTabString(tabCount, indentSize);
             AddPrefixToBeginningOfNonEmptyLines(input, tabString, writer);
         }
 
@@ -371,6 +391,16 @@ namespace NJsonSchema
         /// <returns>The output.</returns>
         public static string ConvertCSharpDocs(string input, int tabCount)
         {
+            return ConvertCSharpDocs(input, tabCount, 4);
+        }
+
+        /// <summary>Converts all line breaks in a string into '\n' and removes white spaces.</summary>
+        /// <param name="input">The input.</param>
+        /// <param name="tabCount">The tab count.</param>
+        /// <param name="indentSize">The number of spaces per indent level.</param>
+        /// <returns>The output.</returns>
+        public static string ConvertCSharpDocs(string input, int tabCount, int indentSize)
+        {
             input ??= "";
 
             var needsCleanup = input.IndexOfAny(_cSharpDocLineBreakChars) != -1;
@@ -379,7 +409,7 @@ namespace NJsonSchema
             {
                 input = input
                         .Replace("\r", string.Empty)
-                    .Replace("\n", "\n" + CreateTabString(tabCount) + "/// ");
+                    .Replace("\n", "\n" + CreateTabString(tabCount, indentSize) + "/// ");
             }
 
             // TODO: Support more markdown features here
@@ -387,25 +417,25 @@ namespace NJsonSchema
             return _cSharpDocLineBreakRegex.Value.Replace(xml, static m => m.Groups[1] + "/// <br/>");
         }
 
-        private static string CreateTabString(int tabCount)
+        private static string CreateTabString(int tabCount, int indentSize)
         {
             if (tabCount == 0)
             {
                 return "";
             }
 
-            if (tabCount == 1)
+            var size = indentSize > 0 ? indentSize : 4;
+            if (tabCount == 1 && size == 4)
             {
                 return "    ";
             }
 
-            if (tabCount == 2)
+            if (tabCount == 2 && size == 4)
             {
                 return "        ";
             }
 
-            var tabString = new string(' ', 4 * tabCount);
-            return tabString;
+            return new string(' ', size * tabCount);
         }
     }
 }
